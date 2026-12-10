@@ -82,13 +82,7 @@ services:
   decode:
     <<: *hardened
     build: ./decode
-    networks: [back]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=2)"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 10s
+    networks: [back]   # healthcheck : défini dans decode/Dockerfile
 
   ambassador:
     <<: *hardened
@@ -99,13 +93,7 @@ services:
     depends_on:
       decode: { condition: service_healthy }
       data-access: { condition: service_healthy }
-    networks: [front, back]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=2)"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 10s
+    networks: [front, back]   # healthcheck : défini dans ambassador/Dockerfile
 
   ihm:
     build: ./ihm
@@ -115,12 +103,7 @@ services:
       - "8080:80"
     depends_on:
       ambassador: { condition: service_healthy }
-    networks: [edge, front]
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost/ >/dev/null || exit 1"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
+    networks: [edge, front]   # healthcheck : défini dans ihm/Dockerfile (127.0.0.1 : nginx n'écoute pas en IPv6)
 
 networks:
   edge: {}

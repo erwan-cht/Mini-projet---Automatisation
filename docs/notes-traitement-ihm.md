@@ -28,8 +28,8 @@ Pour une saisie, l'étape 3 utilise `/normalize`. Une erreur de décodage arrêt
 ## Isolation
 
 - Seul `ihm` publie un port (8080).
-- `ihm` n'est que sur le réseau `front` : il ne résout ni `decode`, ni `data-access`, ni la base.
-- `back` est un réseau interne, sans accès à l'extérieur.
+- `ihm` est sur `edge` (sert uniquement à publier 8080) et `front` : il ne résout ni `decode`, ni `data-access`, ni la base.
+- `front`, `back` et `data` sont des réseaux internes, sans accès à l'extérieur : ni l'ambassador ni decode ne peuvent sortir sur Internet.
 - `decode` et `ambassador` s'exécutent avec un utilisateur non root. L'image officielle `nginx:alpine` garde son processus principal en root, ses processus de travail ne le sont pas.
 
 ## Robustesse
