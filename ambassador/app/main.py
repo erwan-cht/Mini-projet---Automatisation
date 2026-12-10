@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.backend import ApiError, Backend
-from app.models import Code, Scan, Source, ValueIn
+from app.models import Code, CodeIn, CodeType, Scan, Source, ValueIn
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
 TIMEOUT = httpx.Timeout(10.0, connect=2.0)
@@ -66,14 +66,45 @@ async def scan_value(body: ValueIn, decode: Decode, data: Data) -> Scan:
 
 
 @router.get("/scans")
-async def list_scans(data: Data, limit: Annotated[int, Query(ge=1, le=100)] = 20) -> list[Scan]:
-    response = await data.call("GET", "/scans", expected=200, params={"limit": limit})
+async def list_scans(
+    data: Data,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    q: Annotated[str, Query(max_length=2000)] = "",
+    code_type: Annotated[CodeType | None, Query(alias="type")] = None,
+) -> list[Scan]:
+    """Derniers scans ; `q` (texte contenu) et `type` filtrent la recherche."""
+    params = {"limit": limit}
+    if q:
+        params["q"] = q
+    if code_type:
+        params["type"] = code_type
+    response = await data.call("GET", "/scans", expected=200, relay=(400,), params=params)
     return data.parse(response, list[Scan])
 
 
 @router.get("/scans/{scan_id}")
 async def get_scan(scan_id: ScanId, data: Data) -> Scan:
     response = await data.call("GET", f"/scans/{scan_id}", expected=200, relay=(404,))
+    return data.parse(response, Scan)
+
+
+@router.put("/scans/{scan_id}")
+async def update_scan(scan_id: ScanId, body: CodeIn, decode: Decode, data: Data) -> Scan:
+    if body.type == "EAN13":
+        # La clé de contrôle est vérifiée par decode, comme à la saisie.
+        response = await decode.call(
+            "POST", "/normalize", expected=200, relay=(400, 422), json={"value": body.value}
+        )
+        code = decode.parse(response, Code)
+        if code.type != "EAN13":
+            raise ApiError(422, "Un EAN13 doit contenir exactement 13 chiffres.")
+    elif not body.value.strip() or "\x00" in body.value:
+        raise ApiError(400, "La valeur est vide ou contient un caractère interdit.")
+    else:
+        code = Code(type=body.type, value=body.value)
+    response = await data.call(
+        "PUT", f"/scans/{scan_id}", expected=200, relay=(400, 404), json=code.model_dump()
+    )
     return data.parse(response, Scan)
 
 

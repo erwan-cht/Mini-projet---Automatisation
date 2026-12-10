@@ -55,6 +55,7 @@ SAVE = ("POST", "data-access", "/scans")
 LIST = ("GET", "data-access", "/scans")
 ONE = ("GET", "data-access", "/scans/1")
 DELETE = ("DELETE", "data-access", "/scans/1")
+UPDATE = ("PUT", "data-access", "/scans/1")
 
 
 def test_scan_value(call):
@@ -128,8 +129,81 @@ def test_list_default_limit(call):
     assert services.requests[0].url.params["limit"] == "20"
 
 
+def test_search_is_forwarded(call):
+    response, services = call({LIST: (200, [SCAN])}, "GET", "/api/scans?q=caf%C3%A9&type=QRCODE")
+    assert response.status_code == 200
+    assert dict(services.requests[0].url.params) == {"limit": "20", "q": "café", "type": "QRCODE"}
+
+
+def test_empty_search_is_not_forwarded(call):
+    _, services = call({LIST: (200, [])}, "GET", "/api/scans?q=")
+    assert dict(services.requests[0].url.params) == {"limit": "20"}
+
+
+def test_update_ean13_is_checked_by_decode(call):
+    routes = {NORMALIZE: (200, CODE), UPDATE: (200, SCAN)}
+    body = {"type": "EAN13", "value": "4006381 333931"}
+    response, services = call(routes, "PUT", "/api/scans/1", json=body)
+
+    assert response.status_code == 200
+    assert response.json() == SCAN
+    assert json.loads(services.requests[1].content) == CODE
+
+
+def test_update_qr_keeps_the_text(call):
+    saved = {**SCAN, "type": "QRCODE", "value": "  deux\nlignes  "}
+    body = {"type": "QRCODE", "value": "  deux\nlignes  "}
+    response, services = call({UPDATE: (200, saved)}, "PUT", "/api/scans/1", json=body)
+
+    assert response.status_code == 200
+    assert len(services.requests) == 1
+    assert json.loads(services.requests[0].content) == body
+
+
 @pytest.mark.parametrize(
-    "url", ["/api/scans?limit=0", "/api/scans?limit=101", "/api/scans?limit=a", "/api/scans/abc"]
+    "normalized", [(422, {"error": "clé fausse"}), (200, {"type": "QRCODE", "value": "abc"})]
+)
+def test_update_with_invalid_ean13_changes_nothing(call, normalized):
+    body = {"type": "EAN13", "value": "abc"}
+    response, services = call({NORMALIZE: normalized}, "PUT", "/api/scans/1", json=body)
+    assert response.status_code == 422
+    assert len(services.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"type": "AUTRE", "value": "x"},
+        {"type": "QRCODE", "value": ""},
+        {"type": "QRCODE", "value": "   "},
+        {"type": "QRCODE", "value": "a\x00b"},
+        {"type": "QRCODE", "value": "a" * 2001},
+    ],
+)
+def test_invalid_update(call, body):
+    response, services = call({}, "PUT", "/api/scans/1", json=body)
+    assert response.status_code == 400
+    assert services.requests == []
+
+
+@pytest.mark.parametrize("status", [400, 404])
+def test_update_errors_are_relayed(call, status):
+    body = {"type": "QRCODE", "value": "x"}
+    response, _ = call({UPDATE: (status, {"error": "refus"})}, "PUT", "/api/scans/1", json=body)
+    assert response.status_code == status
+    assert response.json() == {"error": "refus"}
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/api/scans?limit=0",
+        "/api/scans?limit=101",
+        "/api/scans?limit=a",
+        "/api/scans?type=UPC",
+        "/api/scans/abc",
+    ],
 )
 def test_invalid_parameters(call, url):
     response, services = call({}, "GET", url)

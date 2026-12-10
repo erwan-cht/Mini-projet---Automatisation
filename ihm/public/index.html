@@ -44,7 +44,16 @@
         <h2 id="titre-historique">Historique</h2>
         <button type="button" id="refresh" class="secondary">Actualiser</button>
       </div>
-      <p id="history-empty">Aucun scan enregistré.</p>
+      <form id="form-search" role="search">
+        <input type="search" id="search-q" maxlength="2000" placeholder="Texte contenu" aria-label="Texte contenu">
+        <select id="search-type" aria-label="Type de code">
+          <option value="">Tous les types</option>
+          <option value="EAN13">EAN13</option>
+          <option value="QRCODE">QR code</option>
+        </select>
+        <button type="submit">Rechercher</button>
+      </form>
+      <p id="history-empty" hidden></p>
       <ul id="history"></ul>
     </section>
   </main>

@@ -44,6 +44,10 @@ id="$(last_id)"
 check "historique" 200 '"createdAt"' "$API/scans?limit=5"
 check "lecture d'un scan" 200 '"saisie"' "$API/scans/$id"
 check "lecture répétée (cache)" 200 '"saisie"' "$API/scans/$id"
+check "recherche par texte et type" 200 'u-picardie' "$API/scans?q=U-PICARDIE&type=QRCODE"
+mapfile -t args < <(json '{"type":"QRCODE","value":"modifie par api-curl"}')
+check "modification" 200 'modifie par api-curl' -X PUT "${args[@]}" "$API/scans/$id"
+check "relecture après modification" 200 'modifie par api-curl' "$API/scans/$id"
 check "suppression" 204 "" -X DELETE "$API/scans/$id"
 
 echo "--- Erreurs"
@@ -61,6 +65,13 @@ check "image sans code" 422 '"error"' -F 'file=@data/blank.png' "$API/scan/image
 head -c 12000000 /dev/zero > "$BIG"
 check "fichier trop volumineux" 413 '"error"' -F "file=@$BIG" "$API/scan/image"
 check "paramètre limit invalide" 400 '"error"' "$API/scans?limit=0"
+check "recherche sur un type inconnu" 400 '"error"' "$API/scans?type=UPC"
+mapfile -t args < <(json '{"type":"EAN13","value":"4006381333932"}')
+check "modification avec une clé EAN13 fausse" 422 '"error"' -X PUT "${args[@]}" "$API/scans/1"
+mapfile -t args < <(json '{"type":"QRCODE","value":"x"}')
+check "modification d'un scan inexistant" 404 '"error"' -X PUT "${args[@]}" "$API/scans/999999"
+mapfile -t args < <(json '{"value":"x"}')
+check "modification sans type" 400 '"error"' -X PUT "${args[@]}" "$API/scans/1"
 check "route inconnue" 404 '"error"' "$API/inconnu"
 
 # Ménage : supprime les scans créés par ce script.

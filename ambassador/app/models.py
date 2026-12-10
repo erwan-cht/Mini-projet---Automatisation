@@ -12,6 +12,13 @@ class ValueIn(BaseModel):
     value: str
 
 
+class CodeIn(BaseModel):
+    """Nouveau contenu d'un scan existant (PUT)."""
+
+    type: CodeType
+    value: str = Field(min_length=1, max_length=2000)
+
+
 class Code(BaseModel):
     """Réponse du service decode."""
 

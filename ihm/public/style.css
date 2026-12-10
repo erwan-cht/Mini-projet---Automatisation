@@ -34,15 +34,29 @@ form {
 }
 
 input,
+select,
+textarea,
 button {
   font: inherit;
   padding: 0.5rem 0.75rem;
   border-radius: 0.35rem;
 }
 
-input {
+input,
+select,
+textarea {
   border: 1px solid var(--border);
   min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+#form-search {
+  margin-bottom: 0.75rem;
 }
 
 button {
