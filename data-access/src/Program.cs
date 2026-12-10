@@ -17,6 +17,8 @@ var db = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder
     Database = Env("POSTGRES_DB"),
     Username = Env("DA_DB_USER"),
     Password = Env("DA_DB_PASSWORD"),
+    GssEncryptionMode = GssEncryptionMode.Disable, // pas de Kerberos : évite de charger libgssapi (absente d'Alpine)
+    Timeout = 3, // base injoignable => 503 en ~3 s au lieu de 10 s+ (la résolution DNS de "db" arrêté est lente)
 }.ConnectionString);
 
 // abortConnect=false : le service démarre même si Redis est absent (le cache n'est qu'une optimisation).
