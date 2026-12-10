@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lecteur QR / EAN13</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Lecteur QR / EAN13</h1>
+
+    <p id="message" role="status" aria-live="polite"></p>
+
+    <section aria-labelledby="titre-image">
+      <h2 id="titre-image">Depuis une image</h2>
+      <form id="form-image" novalidate>
+        <label for="file">Image PNG ou JPEG (10 Mo maximum)</label>
+        <input type="file" id="file" accept="image/png,image/jpeg">
+        <button type="submit">Décoder l'image</button>
+      </form>
+    </section>
+
+    <section aria-labelledby="titre-saisie">
+      <h2 id="titre-saisie">Par saisie</h2>
+      <form id="form-value" novalidate>
+        <label for="value">Code EAN13 (13 chiffres) ou texte d'un QR code</label>
+        <input type="text" id="value" maxlength="2000" autocomplete="off">
+        <button type="submit">Enregistrer</button>
+      </form>
+    </section>
+
+    <section id="result" aria-labelledby="titre-resultat" hidden>
+      <h2 id="titre-resultat">Résultat</h2>
+      <p><span id="result-type" class="badge"></span></p>
+      <p id="result-value" class="value"></p>
+      <p><a id="result-link" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le lien</a></p>
+    </section>
+
+    <section aria-labelledby="titre-historique">
+      <div class="row">
+        <h2 id="titre-historique">Historique</h2>
+        <button type="button" id="refresh" class="secondary">Actualiser</button>
+      </div>
+      <p id="history-empty">Aucun scan enregistré.</p>
+      <ul id="history"></ul>
+    </section>
+  </main>
+</body>
+</html>
