@@ -8,12 +8,12 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 COPY app ./app
 
-# Tests : docker build --target test -t ambassador-test ambassador && docker run --rm ambassador-test
+# Tests, exécutés pendant la construction : ./run-tests.sh ambassador
 FROM base AS test
 COPY requirements-dev.txt pytest.ini ./
 RUN pip install -r requirements-dev.txt
 COPY tests ./tests
-CMD ["python", "-m", "pytest", "-p", "no:cacheprovider"]
+RUN ["python", "-m", "pytest", "-p", "no:cacheprovider"]
 
 # Image finale (étape par défaut) : sans les tests ni leurs dépendances.
 FROM base AS runtime

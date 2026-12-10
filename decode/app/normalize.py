@@ -1,8 +1,8 @@
 """Règles de normalisation des codes (voir docs/contrat-api.md).
 
 Les espaces et caractères de contrôle ne sont supprimés à l'intérieur de la
-valeur que pour les EAN13 : le texte d'un QR code garde ses espaces et ses
-retours à la ligne.
+valeur que pour les EAN13 : le texte d'un QR code est conservé tel quel,
+espaces et retours à la ligne compris.
 """
 
 import re
@@ -57,10 +57,11 @@ def normalize_qr(value: str) -> str:
         char
         for char in value
         if char in "\t\n\r" or unicodedata.category(char) not in ("Cc", "Cs")
-    ).strip()
-    if not text:
+    )
+    if not text.strip():
         raise EmptyValueError("La valeur est vide.")
-    if len(text) > MAX_QR_LENGTH:
+    # Longueur comptée comme en C# (UTF-16) : un emoji vaut 2, comme dans data-access.
+    if len(text.encode("utf-16-le")) // 2 > MAX_QR_LENGTH:
         raise InvalidCodeError(f"Texte trop long : {MAX_QR_LENGTH} caractères maximum.")
     return text
 

@@ -1,10 +1,10 @@
-# Tests : docker build --target test -t ihm-test ihm && docker run --rm ihm-test
+# Tests, exécutés pendant la construction : ./run-tests.sh ihm
 FROM node:24-alpine AS test
 WORKDIR /ihm
 COPY package.json ./
 COPY public ./public
 COPY tests ./tests
-CMD ["node", "--test"]
+RUN ["node", "--test"]
 
 # Image finale (étape par défaut) : nginx, les fichiers statiques et le proxy.
 FROM nginx:alpine AS runtime
