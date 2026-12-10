@@ -1,0 +1,11 @@
+# DEV UNIQUEMENT : expose le data-access sur la machine locale pour tester avec Swagger / curl.
+# docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+# Swagger : http://localhost:5080/swagger
+services:
+  data-access:
+    ports:
+      - "127.0.0.1:5080:8080"
+    networks: [back, data, dev]
+
+networks:
+  dev: {}

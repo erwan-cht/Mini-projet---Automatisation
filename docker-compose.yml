@@ -1,13 +1,35 @@
+name: r5a7  # nom fixe : réseaux r5a7_front, r5a7_back... quel que soit le dossier du clone
+
+# Lancement : cp .env.example .env (puis changer les mots de passe) ; docker compose up --build
+# Seul point d'entrée : http://localhost:8080 (service ihm). Aucun autre port n'est publié.
+#
+# Réseaux (un conteneur ne joint que ceux avec qui il partage un réseau) :
+#   edge  : ihm seule, non interne -> permet de publier le port 8080
+#   front : ihm <-> ambassador                  (interne : pas d'accès Internet)
+#   back  : ambassador <-> decode, data-access  (interne)
+#   data  : data-access <-> db, cache           (interne)
+# => l'ihm ne peut joindre ni data-access, ni db, ni cache ; seul data-access joint la base.
+
+# Durcissement commun aux services applicatifs : pas d'élévation de privilèges, aucune capability Linux,
+# système de fichiers en lecture seule (seul /tmp est inscriptible, en mémoire).
+x-hardened: &hardened
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: [/tmp]
+
 services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      DA_DB_USER: ${DA_DB_USER}
-      DA_DB_PASSWORD: ${DA_DB_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?voir .env.example}
+      POSTGRES_USER: ${POSTGRES_USER:?voir .env.example}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?voir .env.example}
+      DA_DB_USER: ${DA_DB_USER:?voir .env.example}
+      DA_DB_PASSWORD: ${DA_DB_PASSWORD:?voir .env.example}
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
@@ -18,7 +40,94 @@ services:
       timeout: 3s
       retries: 10
 
+  cache:
+    image: redis:8-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?voir .env.example}
+    # Cache pur : pas de persistance disque, 64 Mo max, éviction des clés les moins utilisées.
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --save '' --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  data-access:
+    <<: *hardened
+    build: ./data-access
+    environment:
+      DB_HOST: db
+      POSTGRES_DB: ${POSTGRES_DB}
+      DA_DB_USER: ${DA_DB_USER}
+      DA_DB_PASSWORD: ${DA_DB_PASSWORD}
+      REDIS_HOST: cache:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-300}
+    depends_on:
+      db: { condition: service_healthy }
+      cache: { condition: service_healthy }
+    networks: [back, data]
+    # Résolveur DNS rapide : si "db" est arrêté, échec en ~1 s (défaut Linux : 5 s par tentative).
+    dns_opt: ["timeout:1", "attempts:1"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  decode:
+    <<: *hardened
+    build: ./decode
+    networks: [back]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  ambassador:
+    <<: *hardened
+    build: ./ambassador
+    environment:
+      DECODE_URL: http://decode:8001
+      DATA_ACCESS_URL: http://data-access:8080
+    depends_on:
+      decode: { condition: service_healthy }
+      data-access: { condition: service_healthy }
+    networks: [front, back]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  ihm:
+    build: ./ihm
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "8080:80"
+    depends_on:
+      ambassador: { condition: service_healthy }
+    networks: [edge, front]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/ >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
 networks:
+  edge: {}
+  front:
+    internal: true
+  back:
+    internal: true
   data:
     internal: true
 
