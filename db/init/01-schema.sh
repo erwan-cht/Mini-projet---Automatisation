@@ -18,6 +18,8 @@ CREATE ROLE :"da_user" LOGIN PASSWORD :'da_pass';
 GRANT CONNECT ON DATABASE :"DBNAME" TO :"da_user";
 GRANT USAGE ON SCHEMA public TO :"da_user";
 GRANT SELECT, INSERT, DELETE ON scans TO :"da_user";
+-- Mise à jour limitée aux colonnes modifiables (ni id, ni source, ni date).
+GRANT UPDATE (code_type, code_value) ON scans TO :"da_user";
 GRANT USAGE, SELECT ON SEQUENCE scans_id_seq TO :"da_user";
 
 -- Données d'initialisation

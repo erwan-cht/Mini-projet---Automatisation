@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
 using Npgsql;
+using NpgsqlTypes;
 using StackExchange.Redis;
 
 static string Env(string name) =>
@@ -57,9 +58,31 @@ app.MapGet("/health", async () =>
     }
 });
 
-app.MapGet("/scans", async (HttpContext ctx, int? limit) =>
+app.MapGet("/scans", async (HttpContext ctx, int? limit, string? q, string? type) =>
 {
     var n = Math.Clamp(limit ?? 20, 1, MaxLimit);
+
+    // Recherche : résultats trop variés pour valoir la peine d'être mis en cache, on interroge la base.
+    if (!string.IsNullOrEmpty(q) || type is not null)
+    {
+        if (type is not null && !Validation.Types.Contains(type)) return Results.BadRequest(new { error = "type doit valoir EAN13 ou QRCODE" });
+        ctx.Response.Headers["X-Cache"] = "BYPASS";
+        var found = new List<Scan>();
+        await using var search = db.CreateCommand(
+            """
+            SELECT id, code_type, code_value, source, created_at FROM scans
+            WHERE ($1::text IS NULL OR strpos(lower(code_value), lower($1)) > 0)
+              AND ($2::text IS NULL OR code_type = $2)
+            ORDER BY created_at DESC, id DESC LIMIT $3
+            """);
+        search.Parameters.AddWithValue(NpgsqlDbType.Text, string.IsNullOrEmpty(q) ? DBNull.Value : (object)q);
+        search.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)type ?? DBNull.Value);
+        search.Parameters.AddWithValue(n);
+        await using var sr = await search.ExecuteReaderAsync();
+        while (await sr.ReadAsync()) found.Add(Read(sr));
+        return Results.Ok(found);
+    }
+
     // On met en cache les 100 derniers une seule fois, puis on découpe : une seule clé à invalider.
     var recent = await cache.Get<List<Scan>>(RecentKey);
     ctx.Response.Headers["X-Cache"] = recent is null ? "MISS" : "HIT";
@@ -111,6 +134,25 @@ app.MapPost("/scans", async (ScanIn input) =>
     return Results.Created($"/scans/{scan.Id}", scan);
 });
 
+// Mise à jour : seuls le type et la valeur sont modifiables (source et date restent celles d'origine).
+app.MapPut("/scans/{id:int}", async (int id, CodeIn input) =>
+{
+    var error = Validation.CheckCode(input.Type, input.Value);
+    if (error is not null) return Results.BadRequest(new { error });
+
+    await using var cmd = db.CreateCommand(
+        "UPDATE scans SET code_type = $1, code_value = $2 WHERE id = $3 RETURNING id, code_type, code_value, source, created_at");
+    cmd.Parameters.AddWithValue(input.Type!);
+    cmd.Parameters.AddWithValue(input.Value!);
+    cmd.Parameters.AddWithValue(id);
+    await using var r = await cmd.ExecuteReaderAsync();
+    if (!await r.ReadAsync()) return Results.NotFound(new { error = $"Scan {id} introuvable" });
+    var scan = Read(r);
+
+    await cache.Remove($"scan:{id}", RecentKey);
+    return Results.Ok(scan);
+});
+
 app.MapDelete("/scans/{id:int}", async (int id) =>
 {
     await using var cmd = db.CreateCommand("DELETE FROM scans WHERE id = $1");
@@ -130,18 +172,22 @@ public record Scan(int Id, string Type, string Value, string Source, DateTimeOff
 
 public record ScanIn(string? Type, string? Value, string? Source);
 
+public record CodeIn(string? Type, string? Value);
+
 public static class Validation
 {
-    static readonly string[] Types = ["EAN13", "QRCODE"];
+    public static readonly string[] Types = ["EAN13", "QRCODE"];
     static readonly string[] Sources = ["image", "saisie"];
 
     /// <summary>Retourne un message d'erreur, ou null si l'entrée est valide.</summary>
-    public static string? Check(ScanIn input)
+    public static string? Check(ScanIn input) =>
+        Sources.Contains(input.Source) ? CheckCode(input.Type, input.Value) : "source doit valoir image ou saisie";
+
+    public static string? CheckCode(string? type, string? value)
     {
-        if (!Types.Contains(input.Type)) return "type doit valoir EAN13 ou QRCODE";
-        if (!Sources.Contains(input.Source)) return "source doit valoir image ou saisie";
-        if (string.IsNullOrEmpty(input.Value) || input.Value.Length > 2000) return "value doit contenir entre 1 et 2000 caractères";
-        if (input.Type == "EAN13" && (input.Value.Length != 13 || !input.Value.All(char.IsAsciiDigit)))
+        if (!Types.Contains(type)) return "type doit valoir EAN13 ou QRCODE";
+        if (string.IsNullOrEmpty(value) || value.Length > 2000) return "value doit contenir entre 1 et 2000 caractères";
+        if (type == "EAN13" && (value.Length != 13 || !value.All(char.IsAsciiDigit)))
             return "un EAN13 doit contenir exactement 13 chiffres";
         return null;
     }
