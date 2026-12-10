@@ -18,7 +18,45 @@ services:
       timeout: 3s
       retries: 10
 
+  cache:
+    image: redis:8-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    # Cache pur : pas de persistance disque, 64 Mo max, éviction des clés les moins utilisées.
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --save '' --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  data-access:
+    build: ./data-access
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      POSTGRES_DB: ${POSTGRES_DB}
+      DA_DB_USER: ${DA_DB_USER}
+      DA_DB_PASSWORD: ${DA_DB_PASSWORD}
+      REDIS_HOST: cache:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS}
+    depends_on:
+      db: { condition: service_healthy }
+      cache: { condition: service_healthy }
+    networks: [back, data]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
 networks:
+  back:
+    internal: true
   data:
     internal: true
 

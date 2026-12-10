@@ -7,8 +7,8 @@
 | `ihm` | HTML/JS + nginx (proxy) | `nginx:alpine` | 80 | front | **8080 -> 80** (seul port publié) |
 | `ambassador` | Python / FastAPI | `python:3.13-slim` | 8000 | front, back | non |
 | `decode` | Python / FastAPI + zbar | `python:3.13-slim` | 8001 | back | non |
-| `data-access` | C# / ASP.NET Core | `mcr.microsoft.com/dotnet/aspnet:9.0-alpine` | 8080 | back, data | non |
-| `cache` | Redis | `redis:7-alpine` | 6379 | data | non |
+| `data-access` | C# / ASP.NET Core | `mcr.microsoft.com/dotnet/aspnet:10.0-alpine` | 8080 | back, data | non |
+| `cache` | Redis | `redis:8-alpine` | 6379 | data | non |
 | `db` | PostgreSQL | `postgres:17-alpine` | 5432 | data | non |
 
 Réseaux : `front` (navigateur -> proxy -> ambassador), `back` (interne : ambassador -> decode / data-access),
@@ -67,9 +67,10 @@ sinon QRCODE (texte, 2000 caractères max).
 
 ### Stratégie de cache (Redis)
 - `GET /scans/{id}` : lecture d'abord dans le cache (clé `scan:{id}`), sinon en base puis mise en cache (TTL `CACHE_TTL_SECONDS`).
-- `GET /scans` : clé `scans:recent:{limit}`, TTL court.
-- Invalidation : `POST` et `DELETE` suppriment les clés `scans:recent:*` ; `DELETE` supprime aussi `scan:{id}`.
+- `GET /scans` : les 100 derniers scans sont mis en cache sous une seule clé `scans:recent`, puis découpés selon `limit`.
+- Invalidation : `POST` et `DELETE` suppriment la clé `scans:recent` ; `DELETE` supprime aussi `scan:{id}`.
 - Si Redis est indisponible, le service lit directement en base (le cache est une optimisation, pas une dépendance forte).
+- En-tête de réponse `X-Cache: HIT|MISS` sur les GET pour vérifier le comportement du cache.
 
 ## Données stockées (PostgreSQL)
 
@@ -86,5 +87,7 @@ scans(id SERIAL PK, code_type VARCHAR(10), code_value TEXT, source VARCHAR(10), 
 | `DA_DB_USER` / `DA_DB_PASSWORD` | db (init), data-access | Compte dédié au data-access (droits limités à la table) |
 | `REDIS_PASSWORD` | cache, data-access | Mot de passe Redis |
 | `CACHE_TTL_SECONDS` | data-access | Durée de vie des entrées en cache |
+| `DB_HOST` | data-access | `db` |
+| `REDIS_HOST` | data-access | `cache:6379` |
 | `DECODE_URL` | ambassador | `http://decode:8001` |
 | `DATA_ACCESS_URL` | ambassador | `http://data-access:8080` |
