@@ -4,15 +4,21 @@
 
 | Service (nom DNS) | Techno | Image de base | Port interne | Réseaux | Publié sur l'hôte |
 |---|---|---|---|---|---|
-| `ihm` | HTML/JS + nginx (proxy) | `nginx:alpine` | 80 | front | **8080 -> 80** (seul port publié) |
+| `ihm` | HTML/JS + nginx (proxy) | `nginx:alpine` | 80 | edge, front | **8080 -> 80** (seul port publié) |
 | `ambassador` | Python / FastAPI | `python:3.13-slim` | 8000 | front, back | non |
 | `decode` | Python / FastAPI + zbar | `python:3.13-slim` | 8001 | back | non |
 | `data-access` | C# / ASP.NET Core | `mcr.microsoft.com/dotnet/aspnet:10.0-alpine` | 8080 | back, data | non |
 | `cache` | Redis | `redis:8-alpine` | 6379 | data | non |
 | `db` | PostgreSQL | `postgres:17-alpine` | 5432 | data | non |
 
-Réseaux : `front` (navigateur -> proxy -> ambassador), `back` (interne : ambassador -> decode / data-access),
-`data` (interne : data-access -> db / cache). L'IHM n'est sur aucun réseau commun avec `db` ou `cache`.
+Réseaux : `edge` (ihm seule, non interne : sert uniquement à publier 8080), `front` (interne : ihm -> ambassador),
+`back` (interne : ambassador -> decode / data-access),
+`data` (interne : data-access -> db / cache). Aucun service applicatif n'a accès à Internet ; l'IHM ne partage aucun réseau avec data-access, `db` ou `cache`.
+
+Contraintes compose pour les images Python et IHM (voir `docker-compose.yml`) :
+- `decode` et `ambassador` tournent en `read_only` (seul `/tmp` est inscriptible), `cap_drop: ALL`, utilisateur non-root conseillé.
+- healthchecks : `decode` -> `GET http://localhost:8001/health`, `ambassador` -> `GET http://localhost:8000/api/health` (le proxy garde le préfixe `/api`), `ihm` -> `GET http://localhost/` avec `wget`.
+- `ihm` écoute sur le port 80 du conteneur (publié en 8080 sur l'hôte).
 
 ## Flux
 
