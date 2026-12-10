@@ -4,14 +4,15 @@ Deux niveaux de tests :
 
 | Niveau | Commande | Contenu |
 |---|---|---|
-| Tests unitaires | `sh run-tests.sh` | étape `test` du Dockerfile de chaque service : `dotnet test` (data-access), `pytest` (decode, ambassador), `node --test` (ihm) |
+| Tests unitaires | `sh run-tests.sh` | étape `test` de chaque Dockerfile, construite puis exécutée : `dotnet test` (data-access), `pytest` (decode, ambassador), `node --test` (ihm) |
 | Robustesse / isolation | `docker compose up -d` puis `sh tests/robustesse.sh` | scénarios ci-dessous, joués automatiquement sur la pile réelle |
+| Bout en bout (API publique) | `docker compose up -d` puis `bash tests/api-curl.sh` | 19 scénarios via http://localhost:8080 : nominal et erreurs (400, 404, 413, 422) |
 
 Les services internes n'étant **pas publiés** sur l'hôte, `tests/robustesse.sh` les interroge depuis un conteneur
 `curl` jetable branché sur le réseau interne `back` (exactement la position de l'ambassador).
 Le script affiche `OK` / `KO` par scénario et se termine en erreur s'il y a un `KO`.
 
-## Scénarios et résultats (10/12/2026 : 38 OK, 0 KO)
+## Scénarios et résultats (10/12/2026, pile complète : robustesse 45/45, api-curl 19/19, tests unitaires 104/104)
 
 ### 1. Scénario nominal (data-access)
 | Scénario | Attendu | Résultat |
@@ -66,7 +67,7 @@ Correctifs : délai de connexion Npgsql à 3 s, et `dns_opt: [timeout:1, attempt
 | `data` | `db:5432` | joignable (contrôle positif) | OK |
 | `back` (ambassador) | `db`, `cache` | injoignable | OK |
 | `back`, `data` | Internet | injoignable (réseaux `internal`) | OK |
-| `front` (ihm) | `data-access`, `db`, Internet | injoignable | à rejouer quand ihm/ambassador seront livrés |
+| `front` (ihm) | `data-access`, `db`, Internet | injoignable | OK |
 | hôte | ports publiés | seul `ihm` (8080) | OK |
 
 ### 7. Secrets et durcissement
@@ -80,4 +81,14 @@ Correctifs : délai de connexion Npgsql à 3 s, et `dns_opt: [timeout:1, attempt
 
 ### 8. Bout en bout via `http://localhost:8080`
 Joué automatiquement par le script dès que le service `ihm` tourne :
-IHM servie (200), `/api/health` via le proxy (200), saisie d'un EAN13 valide (201), EAN13 à clé fausse (422).
+IHM servie (200), `/api/health` via le proxy (200), saisie d'un EAN13 valide (201), EAN13 à clé fausse (422) : OK.
+
+### 9. Constats de l'intégration (corrigés)
+| Constat | Cause | Correctif |
+|---|---|---|
+| `decode` arrêté | l'ambassador répond 503 en moins de 10 ms, l'historique reste consultable | comportement attendu |
+| QR de 1500 emojis refusé avec « service indisponible » (503) | decode et PostgreSQL comptent 1500 caractères, data-access comptait 3000 unités UTF-16 : 400, traduit en 503 par l'ambassador | data-access compte en caractères Unicode (`EnumerateRunes`), test unitaire ajouté |
+| Première requête après un redémarrage de PostgreSQL : 503 (test instable, 1 échec sur 5) | les connexions gardées en réserve par Npgsql sont coupées par le redémarrage (`57P01`) | à la première erreur PostgreSQL, la réserve est vidée (`db.Clear()`) et une lecture (GET) est rejouée une fois ; une écriture n'est jamais rejouée (risque de doublon). 5 redémarrages : 0 échec |
+| Caractère nul `\0` | refusé par PostgreSQL, d'où un faux « base indisponible » | refusé dès la validation (400) |
+| IHM `unhealthy` | healthcheck du compose sur `localhost` (IPv6 `::1`) alors que nginx n'écoute qu'en IPv4 | healthchecks des Dockerfiles conservés (`127.0.0.1`), doublons du compose retirés |
+| `run-tests.sh` vert sans exécuter les tests Python/JS | tests lancés au `docker run`, le script ne faisait que `docker build` | le script construit puis exécute l'étape `test` de chaque service |

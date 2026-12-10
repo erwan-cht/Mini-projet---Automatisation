@@ -6,7 +6,7 @@
 |---|---|---|---|---|---|
 | `ihm` | HTML/JS + nginx (proxy) | `nginx:alpine` | 80 | edge, front | **8080 -> 80** (seul port publié) |
 | `ambassador` | Python / FastAPI | `python:3.13-slim` | 8000 | front, back | non |
-| `decode` | Python / FastAPI + zbar | `python:3.13-slim` | 8001 | back | non |
+| `decode` | Python / FastAPI + zxing-cpp | `python:3.13-slim` | 8001 | back | non |
 | `data-access` | C# / ASP.NET Core | `mcr.microsoft.com/dotnet/aspnet:10.0-alpine` | 8080 | back, data | non |
 | `cache` | Redis | `redis:8-alpine` | 6379 | data | non |
 | `db` | PostgreSQL | `postgres:17-alpine` | 5432 | data | non |
@@ -36,9 +36,9 @@ data-access -> db:5432          (seul accès PostgreSQL)
 
 | Méthode | Route | Entrée | Sortie | Codes |
 |---|---|---|---|---|
-| POST | `/api/scan/image` | multipart `file` (PNG/JPG) | `Scan` | 201, 400 fichier absent/invalide, 422 aucun code détecté, 503 service indisponible |
+| POST | `/api/scan/image` | multipart `file` (PNG/JPG) | `Scan` | 201, 400 fichier absent/invalide, 413 fichier > 10 Mo (renvoyé par nginx), 422 aucun code détecté, 503 service indisponible |
 | POST | `/api/scan/value` | `{"value": "4006381333931"}` | `Scan` | 201, 400 valeur vide, 422 EAN13 invalide, 503 |
-| GET | `/api/scans?limit=20&q=texte&type=EAN13` | - | `[Scan]` (q et type optionnels = recherche) | 200, 400 type inconnu, 503 |
+| GET | `/api/scans?limit=20&q=texte&type=EAN13` | - | `[Scan]` (q et type optionnels = recherche) | 200, 400 (type inconnu, limit hors 1..100), 503 |
 | GET | `/api/scans/{id}` | - | `Scan` | 200, 404, 503 |
 | PUT | `/api/scans/{id}` | `{"type","value"}` | `Scan` | 200, 400, 404, 422, 503 |
 | DELETE | `/api/scans/{id}` | - | - | 204, 404, 503 |
@@ -55,13 +55,14 @@ Erreurs : `{"error": "message lisible"}`.
 
 | Méthode | Route | Entrée | Sortie | Codes |
 |---|---|---|---|---|
-| POST | `/decode` | multipart `file` | `{"type","value"}` (premier code trouvé, type renvoyé par zbar limité à `QRCODE` et `EAN13`) | 200, 400, 422 |
+| POST | `/decode` | multipart `file` | `{"type","value"}` (premier code trouvé, type renvoyé par zxing-cpp limité à `QRCODE` et `EAN13`) | 200, 400, 422 |
 | POST | `/normalize` | `{"value"}` | `{"type","value"}` | 200, 400, 422 |
 | GET | `/health` | - | `{"status":"ok"}` | 200 |
 
 Normalisation (`/normalize`, saisie manuelle) : on retire espaces et retours à la ligne ; si le résultat fait 13 chiffres => EAN13 (clé de contrôle vérifiée, 422 sinon) ;
 sinon QRCODE et la valeur est conservée **telle quelle** (espaces et retours à la ligne inclus, 2000 caractères max).
-Image (`/decode`) : on garde le type détecté par zbar, scan restreint aux symbologies `QRCODE` et `EAN13` (sinon 422).
+Image (`/decode`) : on garde le type détecté par zxing-cpp (un QR de 13 chiffres reste un QR), lecture restreinte aux formats `QRCODE` et `EAN13` (sinon 422).
+zxing-cpp plutôt que zbar : zbar déformait les textes accentués (`café` -> `caf矇`).
 
 ## API interne - `data-access` (port 8080, Swagger sur `/swagger`)
 
@@ -104,6 +105,7 @@ scans(id SERIAL PK, code_type VARCHAR(10), code_value TEXT, source VARCHAR(10), 
 
 ## Tests unitaires
 
-Chaque Dockerfile a une étape `test` ; `./run-tests.sh` à la racine les lance toutes :
+Chaque Dockerfile a une étape `test` dont la commande (`CMD`) exécute les tests ; `sh run-tests.sh` à la racine fait,
+pour chaque service, `docker build --target test` puis `docker run --rm` :
 `data-access` -> `dotnet test`, `decode` / `ambassador` -> `pytest`, `ihm` -> `node --test`
 (la logique JS testée doit être dans un module importable sans DOM).

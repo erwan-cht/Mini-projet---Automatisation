@@ -1,9 +1,9 @@
 #!/bin/sh
 # Lance les tests unitaires de chaque service dans Docker (aucun SDK à installer).
-# Convention : chaque Dockerfile possède une étape nommée "test" qui exécute ses tests
+# Convention : chaque Dockerfile possède une étape "test" dont la commande (CMD) exécute les tests :
 #   data-access : dotnet test | decode, ambassador : pytest | ihm : node --test
-# Usage : ./run-tests.sh            (tous les services)
-#         ./run-tests.sh decode     (un seul service)
+# Usage : sh run-tests.sh            (tous les services)
+#         sh run-tests.sh decode     (un seul service)
 cd "$(dirname "$0")" || exit 1
 
 services="${*:-data-access decode ambassador ihm}"
@@ -11,12 +11,12 @@ failed=""
 
 for svc in $services; do
   if [ ! -f "$svc/Dockerfile" ]; then
-    echo "=== $svc : pas encore de Dockerfile, ignoré"
+    echo "=== $svc : pas de Dockerfile"
+    failed="$failed $svc"
     continue
   fi
   echo "=== $svc"
-  # --no-cache-filter test : les tests sont toujours rejoués, même si le code n'a pas changé
-  if docker build --progress=plain --target test --no-cache-filter test "$svc"; then
+  if docker build -q --target test -t "r5a7-$svc-test" "$svc" >/dev/null && docker run --rm "r5a7-$svc-test"; then
     echo "=== $svc : OK"
   else
     echo "=== $svc : ÉCHEC"

@@ -7,10 +7,11 @@ RUN dotnet restore src/DataAccess.csproj
 COPY src/ src/
 RUN dotnet publish src/DataAccess.csproj -c Release --no-restore -o /app
 
-# --- Étape test : lancée uniquement par "docker build --target test" ---
+# --- Étape test : docker build --target test -t data-access-test data-access && docker run --rm data-access-test ---
 FROM build AS test
 COPY tests/ tests/
-RUN dotnet test tests/DataAccess.Tests.csproj
+RUN dotnet build tests/DataAccess.Tests.csproj -c Release
+CMD ["dotnet", "test", "tests/DataAccess.Tests.csproj", "-c", "Release", "--no-build"]
 
 # --- Image finale : runtime ASP.NET seul + l'appli compilée ---
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine

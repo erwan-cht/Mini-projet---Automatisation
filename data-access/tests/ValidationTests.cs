@@ -30,6 +30,18 @@ public class ValidationTests
         Assert.Equal(ok, Validation.CheckCode(type, value) is null);
 
     [Fact]
+    public void Emojis_comptes_comme_un_caractere_chacun()
+    {
+        var emoji = "\U0001F600"; // 😀 = 2 unités UTF-16 mais 1 caractère
+        Assert.Null(Validation.CheckCode("QRCODE", string.Concat(Enumerable.Repeat(emoji, 2000))));
+        Assert.NotNull(Validation.CheckCode("QRCODE", string.Concat(Enumerable.Repeat(emoji, 2001))));
+    }
+
+    [Fact]
+    public void Caractere_nul_refuse() =>
+        Assert.NotNull(Validation.CheckCode("QRCODE", "a\0b"));
+
+    [Fact]
     public void Valeur_trop_longue_refusee() =>
         Assert.NotNull(Validation.Check(new ScanIn("QRCODE", new string('a', 2001), "image")));
 }
