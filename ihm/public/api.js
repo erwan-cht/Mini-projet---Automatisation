@@ -30,10 +30,14 @@ export function formatDate(iso) {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString("fr-FR");
 }
 
-export function describe(scan) {
-  const type = scan.type === "QRCODE" ? "QR code" : scan.type;
+export function typeLabel(type) {
+  return type === "QRCODE" ? "QR code" : type;
+}
+
+/** D'où vient le scan, et quand. */
+export function origin(scan) {
   const source = scan.source === "image" ? "image" : "saisie";
-  return `${type} · ${source} · ${formatDate(scan.createdAt)}`;
+  return `${source} · ${formatDate(scan.createdAt)}`;
 }
 
 export function createApi(fetchFn = (...args) => fetch(...args)) {
@@ -67,8 +71,18 @@ export function createApi(fetchFn = (...args) => fetch(...args)) {
         body: JSON.stringify({ value }),
       });
     },
-    list(limit = 20) {
-      return request(`/api/scans?limit=${limit}`);
+    list({ limit = 20, q = "", type = "" } = {}) {
+      const params = new URLSearchParams({ limit });
+      if (q) params.set("q", q);
+      if (type) params.set("type", type);
+      return request(`/api/scans?${params}`);
+    },
+    update(id, { type, value }) {
+      return request(`/api/scans/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type, value }),
+      });
     },
     remove(id) {
       return request(`/api/scans/${encodeURIComponent(id)}`, { method: "DELETE" });

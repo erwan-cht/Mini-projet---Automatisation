@@ -6,8 +6,9 @@ import {
   checkFile,
   checkValue,
   createApi,
-  describe,
   formatDate,
+  origin,
+  typeLabel,
   webLink,
 } from "../public/api.js";
 
@@ -46,11 +47,13 @@ test("webLink n'accepte que http et https", () => {
   assert.equal(webLink("bonjour"), null);
 });
 
-test("formatDate et describe", () => {
+test("formatDate, typeLabel et origin", () => {
   assert.equal(formatDate("pas une date"), "pas une date");
+  assert.equal(typeLabel("QRCODE"), "QR code");
+  assert.equal(typeLabel("EAN13"), "EAN13");
   assert.match(
-    describe({ type: "QRCODE", source: "image", createdAt: "2026-12-10T10:00:00Z" }),
-    /^QR code · image · 10\/12\/2026/,
+    origin({ source: "image", createdAt: "2026-12-10T10:00:00Z" }),
+    /^image · 10\/12\/2026/,
   );
 });
 
@@ -71,13 +74,30 @@ test("scanImage envoie le champ multipart file", async () => {
 
 test("list et remove", async () => {
   const list = fakeApi(json(200, []));
-  assert.deepEqual(await list.api.list(5), []);
+  assert.deepEqual(await list.api.list({ limit: 5 }), []);
   assert.equal(list.calls[0].url, "/api/scans?limit=5");
 
   const remove = fakeApi(new Response(null, { status: 204 }));
   assert.equal(await remove.api.remove(3), null);
   assert.equal(remove.calls[0].url, "/api/scans/3");
   assert.equal(remove.calls[0].options.method, "DELETE");
+});
+
+test("la recherche encode le texte et le type", async () => {
+  const { api, calls } = fakeApi(json(200, []));
+  await api.list({ q: "a&b é", type: "QRCODE" });
+  const url = new URL(calls[0].url, "http://x");
+  assert.equal(url.searchParams.get("q"), "a&b é");
+  assert.equal(url.searchParams.get("type"), "QRCODE");
+  assert.equal(url.searchParams.get("limit"), "20");
+});
+
+test("update envoie le type et la valeur", async () => {
+  const { api, calls } = fakeApi(json(200, { id: 3 }));
+  await api.update(3, { type: "QRCODE", value: "neuf", source: "ignorée" });
+  assert.equal(calls[0].url, "/api/scans/3");
+  assert.equal(calls[0].options.method, "PUT");
+  assert.deepEqual(JSON.parse(calls[0].options.body), { type: "QRCODE", value: "neuf" });
 });
 
 test("le message d'erreur du serveur est repris", async () => {

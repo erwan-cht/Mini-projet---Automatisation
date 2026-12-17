@@ -17,6 +17,8 @@ var db = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder
     Database = Env("POSTGRES_DB"),
     Username = Env("DA_DB_USER"),
     Password = Env("DA_DB_PASSWORD"),
+    GssEncryptionMode = GssEncryptionMode.Disable, // pas de Kerberos : évite de charger libgssapi (absente d'Alpine)
+    Timeout = 3, // base injoignable => 503 en ~3 s au lieu de 10 s+ (la résolution DNS de "db" arrêté est lente)
 }.ConnectionString);
 
 // abortConnect=false : le service démarre même si Redis est absent (le cache n'est qu'une optimisation).
@@ -38,6 +40,18 @@ app.UseExceptionHandler(e => e.Run(async ctx =>
     ctx.Response.StatusCode = dbDown ? 503 : 500;
     await ctx.Response.WriteAsJsonAsync(new { error = dbDown ? "Base de données indisponible" : "Erreur interne" });
 }));
+// Base redémarrée : les connexions gardées en réserve sont mortes (57P01). On les jette toutes,
+// et on rejoue une seule fois les lectures (GET, sans effet de bord). Une écriture n'est jamais rejouée (risque de doublon).
+app.Use(async (ctx, next) =>
+{
+    try { await next(ctx); }
+    catch (NpgsqlException) when (!ctx.Response.HasStarted)
+    {
+        db.Clear();
+        if (!HttpMethods.IsGet(ctx.Request.Method)) throw;
+        await next(ctx);
+    }
+});
 app.UseSwagger();
 app.UseSwaggerUI();
 
@@ -186,7 +200,9 @@ public static class Validation
     public static string? CheckCode(string? type, string? value)
     {
         if (!Types.Contains(type)) return "type doit valoir EAN13 ou QRCODE";
-        if (string.IsNullOrEmpty(value) || value.Length > 2000) return "value doit contenir entre 1 et 2000 caractères";
+        // Compte en caractères Unicode (comme PostgreSQL et Python), pas en unités UTF-16 : un emoji = 1, pas 2.
+        if (string.IsNullOrEmpty(value) || value.EnumerateRunes().Count() > 2000) return "value doit contenir entre 1 et 2000 caractères";
+        if (value.Contains('\0')) return "value ne doit pas contenir de caractère nul"; // refusé par PostgreSQL
         if (type == "EAN13" && (value.Length != 13 || !value.All(char.IsAsciiDigit)))
             return "un EAN13 doit contenir exactement 13 chiffres";
         return null;
