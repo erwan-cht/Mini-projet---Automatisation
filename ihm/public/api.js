@@ -30,10 +30,14 @@ export function formatDate(iso) {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString("fr-FR");
 }
 
-export function describe(scan) {
-  const type = scan.type === "QRCODE" ? "QR code" : scan.type;
+export function typeLabel(type) {
+  return type === "QRCODE" ? "QR code" : type;
+}
+
+/** D'où vient le scan, et quand. */
+export function origin(scan) {
   const source = scan.source === "image" ? "image" : "saisie";
-  return `${type} · ${source} · ${formatDate(scan.createdAt)}`;
+  return `${source} · ${formatDate(scan.createdAt)}`;
 }
 
 export function createApi(fetchFn = (...args) => fetch(...args)) {
