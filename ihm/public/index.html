@@ -9,43 +9,64 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <main>
-    <h1>Lecteur QR / EAN13</h1>
+  <header class="hero">
+    <div class="container brand">
+      <span class="mark" aria-hidden="true"></span>
+      <div>
+        <h1>Lecteur QR / EAN13</h1>
+        <p>Décodez, enregistrez et retrouvez vos codes.</p>
+      </div>
+    </div>
+  </header>
 
+  <main class="container">
     <p id="message" role="status" aria-live="polite"></p>
 
-    <section aria-labelledby="titre-image">
-      <h2 id="titre-image">Depuis une image</h2>
-      <form id="form-image" novalidate>
-        <label for="file">Image PNG ou JPEG (10 Mo maximum)</label>
-        <input type="file" id="file" accept="image/png,image/jpeg">
-        <button type="submit">Décoder l'image</button>
-      </form>
-    </section>
+    <div class="inputs">
+      <section class="card" aria-labelledby="titre-image">
+        <h2 id="titre-image">Depuis une image</h2>
+        <form id="form-image" novalidate>
+          <label class="dropzone">
+            <span class="dropzone-title">Choisir ou déposer une image</span>
+            <span id="file-name" class="hint">PNG ou JPEG, 10 Mo maximum</span>
+            <input type="file" id="file" accept="image/png,image/jpeg">
+          </label>
+          <button type="submit">Décoder l'image</button>
+        </form>
+      </section>
 
-    <section aria-labelledby="titre-saisie">
-      <h2 id="titre-saisie">Par saisie</h2>
-      <form id="form-value" novalidate>
-        <label for="value">Code EAN13 (13 chiffres) ou texte d'un QR code</label>
-        <input type="text" id="value" maxlength="2000" autocomplete="off">
-        <button type="submit">Enregistrer</button>
-      </form>
-    </section>
+      <section class="card" aria-labelledby="titre-saisie">
+        <h2 id="titre-saisie">Par saisie</h2>
+        <form id="form-value" novalidate>
+          <div class="field">
+            <label for="value">Code EAN13 ou texte d'un QR code</label>
+            <input type="text" id="value" maxlength="2000" autocomplete="off" placeholder="4006381333931">
+            <span class="hint">13 chiffres sont lus comme un EAN13, avec vérification de la clé.</span>
+          </div>
+          <button type="submit">Enregistrer</button>
+        </form>
+      </section>
+    </div>
 
-    <section id="result" aria-labelledby="titre-resultat" hidden>
-      <h2 id="titre-resultat">Résultat</h2>
-      <p><span id="result-type" class="badge"></span></p>
+    <section id="result" class="card" aria-labelledby="titre-resultat" hidden>
+      <div class="row">
+        <h2 id="titre-resultat">Résultat</h2>
+        <p class="meta">
+          <span id="result-type" class="badge"></span>
+          <small id="result-origin"></small>
+        </p>
+      </div>
       <p id="result-value" class="value"></p>
-      <p><a id="result-link" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le lien</a></p>
+      <a id="result-link" class="link" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le lien ↗</a>
     </section>
 
-    <section aria-labelledby="titre-historique">
+    <section class="card" aria-labelledby="titre-historique">
       <div class="row">
         <h2 id="titre-historique">Historique</h2>
         <button type="button" id="refresh" class="secondary">Actualiser</button>
       </div>
       <form id="form-search" role="search">
-        <input type="search" id="search-q" maxlength="2000" placeholder="Texte contenu" aria-label="Texte contenu">
+        <input type="search" id="search-q" maxlength="2000" placeholder="Rechercher un texte…" aria-label="Texte contenu">
         <select id="search-type" aria-label="Type de code">
           <option value="">Tous les types</option>
           <option value="EAN13">EAN13</option>
@@ -53,7 +74,7 @@
         </select>
         <button type="submit">Rechercher</button>
       </form>
-      <p id="history-empty" hidden></p>
+      <p id="history-empty" class="empty" hidden></p>
       <ul id="history"></ul>
     </section>
   </main>

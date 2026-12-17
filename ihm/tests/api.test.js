@@ -6,8 +6,9 @@ import {
   checkFile,
   checkValue,
   createApi,
-  describe,
   formatDate,
+  origin,
+  typeLabel,
   webLink,
 } from "../public/api.js";
 
@@ -46,11 +47,13 @@ test("webLink n'accepte que http et https", () => {
   assert.equal(webLink("bonjour"), null);
 });
 
-test("formatDate et describe", () => {
+test("formatDate, typeLabel et origin", () => {
   assert.equal(formatDate("pas une date"), "pas une date");
+  assert.equal(typeLabel("QRCODE"), "QR code");
+  assert.equal(typeLabel("EAN13"), "EAN13");
   assert.match(
-    describe({ type: "QRCODE", source: "image", createdAt: "2026-12-10T10:00:00Z" }),
-    /^QR code · image · 10\/12\/2026/,
+    origin({ source: "image", createdAt: "2026-12-10T10:00:00Z" }),
+    /^image · 10\/12\/2026/,
   );
 });
 
