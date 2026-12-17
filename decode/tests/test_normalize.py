@@ -36,7 +36,7 @@ def test_anything_else_is_a_qr_text(raw):
 
 
 def test_qr_text_keeps_spaces_and_newlines():
-    assert normalize("  Bonjour le monde\nligne 2  ") == Code("QRCODE", "Bonjour le monde\nligne 2")
+    assert normalize("  Bonjour le monde\nligne 2  ") == Code("QRCODE", "  Bonjour le monde\nligne 2  ")
 
 
 def test_qr_text_loses_control_characters():
@@ -53,6 +53,12 @@ def test_qr_length_limit():
     assert normalize("a" * 2000).type == "QRCODE"
     with pytest.raises(InvalidCodeError):
         normalize("a" * 2001)
+
+
+def test_qr_length_counts_emojis_like_data_access():
+    assert normalize("\U0001F600" * 1000).type == "QRCODE"
+    with pytest.raises(InvalidCodeError):
+        normalize("\U0001F600" * 1001)
 
 
 def test_normalize_ean13_requires_13_digits():

@@ -67,8 +67,18 @@ export function createApi(fetchFn = (...args) => fetch(...args)) {
         body: JSON.stringify({ value }),
       });
     },
-    list(limit = 20) {
-      return request(`/api/scans?limit=${limit}`);
+    list({ limit = 20, q = "", type = "" } = {}) {
+      const params = new URLSearchParams({ limit });
+      if (q) params.set("q", q);
+      if (type) params.set("type", type);
+      return request(`/api/scans?${params}`);
+    },
+    update(id, { type, value }) {
+      return request(`/api/scans/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type, value }),
+      });
     },
     remove(id) {
       return request(`/api/scans/${encodeURIComponent(id)}`, { method: "DELETE" });
